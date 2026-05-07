@@ -16,9 +16,38 @@ class HierarchicalGraphRagRetriever:
         self._store = store
 
     def retrieve(self, query: str, limit: int = 5) -> list[GraphPath]:
-        candidate_ids = self._store.find_nodes(query, types={"virus", "species"}, limit=limit)
+        candidate_ids = self._candidate_ids(query, limit)
         paths = [self._build_path(node_id) for node_id in candidate_ids]
         return sorted(paths, key=lambda path: path.score, reverse=True)[:limit]
+
+    def _candidate_ids(self, query: str, limit: int) -> list[str]:
+        direct_ids = self._store.find_nodes(query, types={"virus", "species"}, limit=limit)
+        taxonomy_ids = self._store.find_nodes(query, types={"family", "genus", "species"}, limit=limit)
+        candidate_ids = [*direct_ids]
+        seen = set(candidate_ids)
+        for node_id in taxonomy_ids:
+            for descendant_id in self._taxonomy_descendant_ids(node_id):
+                if descendant_id not in seen:
+                    seen.add(descendant_id)
+                    candidate_ids.append(descendant_id)
+        return candidate_ids[:limit]
+
+    def _taxonomy_descendant_ids(self, node_id: str) -> list[str]:
+        descendant_ids: list[str] = []
+        frontier = [node_id]
+        seen = {node_id}
+        for _ in range(3):
+            next_frontier: list[str] = []
+            for current_id in frontier:
+                for node, edge in self._store.incoming_neighbors(current_id, edge_types=self.TAXONOMY_EDGES):
+                    if node.id in seen:
+                        continue
+                    seen.add(node.id)
+                    next_frontier.append(node.id)
+                    if node.type in {"virus", "species"}:
+                        descendant_ids.append(node.id)
+            frontier = next_frontier
+        return descendant_ids
 
     def _build_path(self, node_id: str) -> GraphPath:
         start = self._store.get_node(node_id)

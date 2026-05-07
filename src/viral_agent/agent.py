@@ -4,8 +4,9 @@ from viral_agent.models import GraphPath, PathogenicityAssessment, Pathogenicity
 from viral_agent.retrievers import GraphRagRetriever
 
 
-_PATHOGENIC_TERMS = {"pathogenic", "disease", "causes", "severe", "human pathogen", "zoonotic"}
-_LOW_RISK_TERMS = {"low risk", "no known human pathogenicity", "non-pathogenic", "nonpathogenic"}
+_PATHOGENIC_TERMS = {"disease", "causes", "severe", "human pathogen", "zoonotic"}
+_LOW_RISK_TERMS = {"low risk", "no known human pathogenicity", "non-pathogenic", "nonpathogenic", "not pathogenic"}
+_PATHOGENIC_PATTERN = re.compile(r"(?<!non-)(?<!not )\bpathogenic\b")
 
 
 class PathogenicityAgent:
@@ -24,18 +25,20 @@ class PathogenicityAgent:
             return PathogenicityAssessment.unknown(normalized_query)
 
         label = self._judge(paths)
-        confidence = min(max(path.score for path in paths) / 2, 1.0)
-        return PathogenicityAssessment(
+        assessment = PathogenicityAssessment(
             query=normalized_query,
             label=label,
-            confidence=confidence,
+            confidence=min(max(path.score for path in paths) / 2, 1.0),
             rationale=self._rationale(label, paths),
             graph_paths=paths,
         )
+        if assessment.label is not PathogenicityLabel.UNKNOWN and not assessment.citations:
+            return PathogenicityAssessment.unknown(normalized_query)
+        return assessment
 
     def _judge(self, paths: list[GraphPath]) -> PathogenicityLabel:
         text = " ".join(f"{node.name} {node.text}".lower() for path in paths for node in path.nodes)
-        pathogenic_hits = _count_term_hits(text, _PATHOGENIC_TERMS)
+        pathogenic_hits = _count_term_hits(text, _PATHOGENIC_TERMS) + bool(_PATHOGENIC_PATTERN.search(text))
         low_risk_hits = _count_term_hits(text, _LOW_RISK_TERMS)
 
         if pathogenic_hits > low_risk_hits:

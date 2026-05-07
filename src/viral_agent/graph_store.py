@@ -36,6 +36,18 @@ class InMemoryGraphStore:
                 results.append((node, edge))
         return results
 
+    def incoming_neighbors(self, node_id: str, edge_types: set[str] | None = None) -> list[tuple[GraphNode, GraphEdge]]:
+        results: list[tuple[GraphNode, GraphEdge]] = []
+        for edge in self._edges:
+            if edge.target != node_id:
+                continue
+            if edge_types is not None and edge.type not in edge_types:
+                continue
+            node = self._nodes.get(edge.source)
+            if node is not None:
+                results.append((node, edge))
+        return results
+
 
 def _tokenize(value: str) -> set[str]:
     return set(re.findall(r"[a-zA-Z0-9]+", value.lower()))

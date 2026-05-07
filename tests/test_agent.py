@@ -51,6 +51,81 @@ def test_agent_judges_low_risk_from_non_pathogenic_graph_evidence():
     assert result.citations == ["src:curated"]
 
 
+def test_agent_judges_low_risk_from_non_pathogenic_phrase():
+    agent = build_agent(
+        nodes=[
+            GraphNode(id="virus:phage-demo", type="virus", name="Demo bacteriophage"),
+            GraphNode(id="pathogenicity:low", type="pathogenicity", name="Pathogenicity status", text="Non-pathogenic in humans."),
+            GraphNode(id="src:curated", type="source", name="Curated source"),
+        ],
+        edges=[
+            GraphEdge("virus:phage-demo", "pathogenicity:low", "has_pathogenicity"),
+            GraphEdge("pathogenicity:low", "src:curated", "supported_by"),
+        ],
+    )
+
+    result = agent.assess("demo bacteriophage")
+
+    assert result.label is PathogenicityLabel.LOW_RISK
+
+
+def test_agent_judges_low_risk_from_not_pathogenic_phrase():
+    agent = build_agent(
+        nodes=[
+            GraphNode(id="virus:phage-demo", type="virus", name="Demo bacteriophage"),
+            GraphNode(id="pathogenicity:low", type="pathogenicity", name="Pathogenicity status", text="Not pathogenic in humans."),
+            GraphNode(id="src:curated", type="source", name="Curated source"),
+        ],
+        edges=[
+            GraphEdge("virus:phage-demo", "pathogenicity:low", "has_pathogenicity"),
+            GraphEdge("pathogenicity:low", "src:curated", "supported_by"),
+        ],
+    )
+
+    result = agent.assess("demo bacteriophage")
+
+    assert result.label is PathogenicityLabel.LOW_RISK
+
+
+def test_agent_returns_unknown_for_conflicting_supported_evidence():
+    agent = build_agent(
+        nodes=[
+            GraphNode(id="virus:demo", type="virus", name="Demo virus"),
+            GraphNode(id="pathogenicity:human", type="pathogenicity", name="Human pathogen", text="Pathogenic in humans."),
+            GraphNode(id="pathogenicity:low", type="pathogenicity", name="Low risk", text="No known human pathogenicity."),
+            GraphNode(id="src:pathogenic", type="source", name="Pathogenic source"),
+            GraphNode(id="src:low", type="source", name="Low-risk source"),
+        ],
+        edges=[
+            GraphEdge("virus:demo", "pathogenicity:human", "has_pathogenicity"),
+            GraphEdge("virus:demo", "pathogenicity:low", "has_pathogenicity"),
+            GraphEdge("pathogenicity:human", "src:pathogenic", "supported_by"),
+            GraphEdge("pathogenicity:low", "src:low", "supported_by"),
+        ],
+    )
+
+    result = agent.assess("demo virus")
+
+    assert result.label is PathogenicityLabel.UNKNOWN
+    assert result.citations == ["src:pathogenic", "src:low"]
+
+
+def test_agent_returns_unknown_without_source_citations():
+    agent = build_agent(
+        nodes=[
+            GraphNode(id="virus:influenza-a", type="virus", name="Influenza A virus"),
+            GraphNode(id="pathogenicity:human", type="pathogenicity", name="Human pathogen", text="Pathogenic in humans."),
+        ],
+        edges=[GraphEdge("virus:influenza-a", "pathogenicity:human", "has_pathogenicity")],
+    )
+
+    result = agent.assess("influenza a")
+
+    assert result.label is PathogenicityLabel.UNKNOWN
+    assert result.confidence == 0.0
+    assert result.citations == []
+
+
 def test_agent_returns_unknown_without_graph_evidence():
     agent = build_agent(nodes=[], edges=[])
 

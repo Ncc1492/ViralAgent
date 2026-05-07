@@ -20,3 +20,23 @@ def test_demo_graph_uses_taxonomy_for_precise_retrieval():
     node_ids = {node.id for path in paths for node in path.nodes}
     assert "family:orthomyxoviridae" in node_ids
     assert "genus:alphainfluenzavirus" in node_ids
+
+
+def test_demo_graph_retrieves_from_family_only_query():
+    retriever = build_demo_graphrag_retriever()
+
+    paths = retriever.retrieve("Orthomyxoviridae")
+
+    node_ids = {node.id for path in paths for node in path.nodes}
+    assert "virus:influenza-a" in node_ids
+    assert "family:orthomyxoviridae" in node_ids
+    assert "src:who-influenza" in node_ids
+
+
+def test_demo_agent_assesses_from_family_only_query():
+    agent = PathogenicityAgent(build_demo_graphrag_retriever())
+
+    result = agent.assess("Orthomyxoviridae")
+
+    assert result.label is PathogenicityLabel.PATHOGENIC
+    assert "src:who-influenza" in result.citations

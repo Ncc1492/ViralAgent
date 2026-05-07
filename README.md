@@ -4,11 +4,12 @@ Viral Agent is a Python GraphRAG framework for assessing biological virus pathog
 
 ## Retrieval flow
 
-1. Match the user input to virus or species nodes.
-2. Expand through taxonomy: virus → genus → family.
-3. Expand through evidence: host, disease, pathogenicity, source.
-4. Judge pathogenicity only from retrieved graph paths.
-5. Return label, confidence, rationale, citations, and graph path details.
+1. Match the user input to virus, species, genus, or family nodes.
+2. Resolve taxonomy matches to related virus or species evidence paths.
+3. Expand through taxonomy: virus → genus → family.
+4. Expand through evidence: host, disease, pathogenicity, source.
+5. Judge pathogenicity only from retrieved graph paths with source citations.
+6. Return label, confidence, rationale, citations, and graph path details.
 
 ## Install
 
@@ -28,10 +29,23 @@ Example output:
 {
   "query": "Influenza A virus",
   "label": "pathogenic",
-  "confidence": 1.0,
-  "rationale": "Classified as pathogenic from GraphRAG evidence nodes: disease:influenza, pathogenicity:human-pathogen.",
+  "confidence": 0.85,
+  "rationale": "Classified as pathogenic from GraphRAG evidence nodes: host:human, disease:influenza, pathogenicity:human-pathogen.",
   "citations": ["src:who-influenza"],
-  "graph_paths": []
+  "graph_paths": [
+    {
+      "score": 1.7,
+      "nodes": [
+        {"id": "virus:influenza-a", "type": "virus", "name": "Influenza A virus"},
+        {"id": "genus:alphainfluenzavirus", "type": "genus", "name": "Alphainfluenzavirus"},
+        {"id": "family:orthomyxoviridae", "type": "family", "name": "Orthomyxoviridae"},
+        {"id": "host:human", "type": "host", "name": "Humans"},
+        {"id": "disease:influenza", "type": "disease", "name": "Influenza"},
+        {"id": "pathogenicity:human-pathogen", "type": "pathogenicity", "name": "Human pathogen"},
+        {"id": "src:who-influenza", "type": "source", "name": "WHO influenza overview"}
+      ]
+    }
+  ]
 }
 ```
 
