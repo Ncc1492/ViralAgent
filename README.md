@@ -11,16 +11,17 @@ Viral Agent is a Python GraphRAG framework for assessing biological virus pathog
 5. Judge pathogenicity only from retrieved graph paths with source citations.
 6. Return label, confidence, rationale, citations, and graph path details.
 
-## Install
+## Development setup
 
 ```bash
-python -m pip install -e '.[dev]'
+uv sync --extra dev
+uv run pytest -q
 ```
 
 ## CLI
 
 ```bash
-viral-agent "Influenza A virus"
+uv run viral-agent "Influenza A virus"
 ```
 
 Example output:
@@ -30,7 +31,7 @@ Example output:
   "query": "Influenza A virus",
   "label": "pathogenic",
   "confidence": 0.85,
-  "rationale": "Classified as pathogenic from GraphRAG evidence nodes: host:human, disease:influenza, pathogenicity:human-pathogen.",
+  "rationale": "Classified as pathogenic from GraphRAG evidence nodes: disease:influenza, pathogenicity:human-pathogen.",
   "citations": ["src:who-influenza"],
   "graph_paths": [
     {

@@ -34,11 +34,15 @@ class GraphPath:
 
     @property
     def citations(self) -> list[str]:
-        source_ids = {node.id for node in self.nodes if node.type == "source"}
+        node_types = {node.id: node.type for node in self.nodes}
         seen: set[str] = set()
         citations: list[str] = []
         for edge in self.edges:
-            if edge.type == "supported_by" and edge.target in source_ids and edge.target not in seen:
+            if edge.type != "supported_by":
+                continue
+            if node_types.get(edge.source) not in {"pathogenicity", "disease"} or node_types.get(edge.target) != "source":
+                continue
+            if edge.target not in seen:
                 seen.add(edge.target)
                 citations.append(edge.target)
         return citations
