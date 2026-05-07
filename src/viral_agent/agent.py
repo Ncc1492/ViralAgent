@@ -1,6 +1,6 @@
 import re
 
-from viral_agent.models import GraphPath, PathogenicityAssessment, PathogenicityLabel
+from viral_agent.models import GraphNode, GraphPath, PathogenicityAssessment, PathogenicityLabel
 from viral_agent.retrievers import GraphRagRetriever
 
 
@@ -28,16 +28,16 @@ class PathogenicityAgent:
         assessment = PathogenicityAssessment(
             query=normalized_query,
             label=label,
-            confidence=min(max(path.score for path in paths) / 2, 1.0),
+            confidence=0.0 if label is PathogenicityLabel.UNKNOWN else min(max(path.score for path in paths) / 2, 1.0),
             rationale=self._rationale(label, paths),
             graph_paths=paths,
         )
-        if assessment.label is not PathogenicityLabel.UNKNOWN and not assessment.citations:
+        if assessment.label is not PathogenicityLabel.UNKNOWN and not _supported_evidence_citations(paths):
             return PathogenicityAssessment.unknown(normalized_query)
         return assessment
 
     def _judge(self, paths: list[GraphPath]) -> PathogenicityLabel:
-        text = " ".join(f"{node.name} {node.text}".lower() for path in paths for node in path.nodes)
+        text = " ".join(f"{node.name} {node.text}".lower() for node in _supported_evidence_nodes(paths))
         pathogenic_hits = _count_term_hits(text, _PATHOGENIC_TERMS) + bool(_PATHOGENIC_PATTERN.search(text))
         low_risk_hits = _count_term_hits(text, _LOW_RISK_TERMS)
 
@@ -48,8 +48,42 @@ class PathogenicityAgent:
         return PathogenicityLabel.UNKNOWN
 
     def _rationale(self, label: PathogenicityLabel, paths: list[GraphPath]) -> str:
-        node_ids = [node.id for path in paths for node in path.nodes if node.type in {"pathogenicity", "disease", "host"}]
+        node_ids = [node.id for node in _supported_evidence_nodes(paths)]
         return f"Classified as {label.value} from GraphRAG evidence nodes: {', '.join(node_ids)}."
+
+
+def _supported_evidence_nodes(paths: list[GraphPath]) -> list[GraphNode]:
+    evidence_nodes: list[GraphNode] = []
+    seen: set[str] = set()
+    for path in paths:
+        nodes = {node.id: node for node in path.nodes}
+        for edge in path.edges:
+            evidence_node = nodes.get(edge.source)
+            source_node = nodes.get(edge.target)
+            if edge.type != "supported_by" or evidence_node is None or source_node is None:
+                continue
+            if evidence_node.type not in {"pathogenicity", "disease"} or source_node.type != "source":
+                continue
+            if evidence_node.id not in seen:
+                seen.add(evidence_node.id)
+                evidence_nodes.append(evidence_node)
+    return evidence_nodes
+
+
+def _supported_evidence_citations(paths: list[GraphPath]) -> list[str]:
+    citations: list[str] = []
+    seen: set[str] = set()
+    for path in paths:
+        node_types = {node.id: node.type for node in path.nodes}
+        for edge in path.edges:
+            if edge.type != "supported_by":
+                continue
+            if node_types.get(edge.source) not in {"pathogenicity", "disease"} or node_types.get(edge.target) != "source":
+                continue
+            if edge.target not in seen:
+                seen.add(edge.target)
+                citations.append(edge.target)
+    return citations
 
 
 def _count_term_hits(text: str, terms: set[str]) -> int:

@@ -107,7 +107,115 @@ def test_agent_returns_unknown_for_conflicting_supported_evidence():
     result = agent.assess("demo virus")
 
     assert result.label is PathogenicityLabel.UNKNOWN
+    assert result.confidence == 0.0
     assert result.citations == ["src:pathogenic", "src:low"]
+
+
+def test_agent_returns_only_evidence_citations_when_unrelated_source_is_available():
+    agent = build_agent(
+        nodes=[
+            GraphNode(id="virus:x", type="virus", name="Virus X"),
+            GraphNode(id="pathogenicity:x", type="pathogenicity", name="Human pathogen", text="Pathogenic in humans."),
+            GraphNode(id="src:taxonomy", type="source", name="Taxonomy source"),
+            GraphNode(id="src:evidence", type="source", name="Evidence source"),
+        ],
+        edges=[
+            GraphEdge("virus:x", "pathogenicity:x", "has_pathogenicity"),
+            GraphEdge("virus:x", "src:taxonomy", "supported_by"),
+            GraphEdge("pathogenicity:x", "src:evidence", "supported_by"),
+        ],
+    )
+
+    result = agent.assess("Virus X")
+
+    assert result.label is PathogenicityLabel.PATHOGENIC
+    assert result.citations == ["src:evidence"]
+
+
+def test_agent_returns_unknown_when_only_unrelated_source_is_available():
+    agent = build_agent(
+        nodes=[
+            GraphNode(id="virus:x", type="virus", name="Virus X"),
+            GraphNode(id="pathogenicity:x", type="pathogenicity", name="Human pathogen", text="Pathogenic in humans."),
+            GraphNode(id="src:taxonomy", type="source", name="Taxonomy source"),
+        ],
+        edges=[
+            GraphEdge("virus:x", "pathogenicity:x", "has_pathogenicity"),
+            GraphEdge("virus:x", "src:taxonomy", "supported_by"),
+        ],
+    )
+
+    result = agent.assess("Virus X")
+
+    assert result.label is PathogenicityLabel.UNKNOWN
+    assert result.confidence == 0.0
+    assert result.citations == []
+
+
+def test_agent_ignores_unsupported_pathogenicity_when_supported_evidence_is_neutral():
+    agent = build_agent(
+        nodes=[
+            GraphNode(id="virus:x", type="virus", name="Virus X"),
+            GraphNode(id="pathogenicity:x", type="pathogenicity", name="Human pathogen", text="Pathogenic in humans."),
+            GraphNode(id="disease:x", type="disease", name="Clinical note", text="Observed in curated records."),
+            GraphNode(id="src:disease", type="source", name="Disease evidence source"),
+        ],
+        edges=[
+            GraphEdge("virus:x", "pathogenicity:x", "has_pathogenicity"),
+            GraphEdge("virus:x", "disease:x", "causes"),
+            GraphEdge("disease:x", "src:disease", "supported_by"),
+        ],
+    )
+
+    result = agent.assess("Virus X")
+
+    assert result.label is PathogenicityLabel.UNKNOWN
+    assert result.confidence == 0.0
+    assert result.citations == ["src:disease"]
+
+
+def test_agent_rationale_lists_only_supported_evidence_nodes():
+    agent = build_agent(
+        nodes=[
+            GraphNode(id="virus:x", type="virus", name="Virus X"),
+            GraphNode(id="pathogenicity:x", type="pathogenicity", name="Human pathogen", text="Pathogenic in humans."),
+            GraphNode(id="disease:x", type="disease", name="Clinical note", text="Observed in curated records."),
+            GraphNode(id="host:human", type="host", name="Humans"),
+            GraphNode(id="src:disease", type="source", name="Disease evidence source"),
+        ],
+        edges=[
+            GraphEdge("virus:x", "pathogenicity:x", "has_pathogenicity"),
+            GraphEdge("virus:x", "disease:x", "causes"),
+            GraphEdge("virus:x", "host:human", "has_host"),
+            GraphEdge("disease:x", "src:disease", "supported_by"),
+        ],
+    )
+
+    result = agent.assess("Virus X")
+
+    assert "disease:x" in result.rationale
+    assert "pathogenicity:x" not in result.rationale
+    assert "host:human" not in result.rationale
+
+
+def test_agent_ignores_source_text_when_supported_evidence_is_neutral():
+    agent = build_agent(
+        nodes=[
+            GraphNode(id="virus:x", type="virus", name="Virus X"),
+            GraphNode(id="pathogenicity:x", type="pathogenicity", name="Pathogenicity status"),
+            GraphNode(id="src:x", type="source", name="Human pathogen source", text="Pathogenic in humans."),
+        ],
+        edges=[
+            GraphEdge("virus:x", "pathogenicity:x", "has_pathogenicity"),
+            GraphEdge("pathogenicity:x", "src:x", "supported_by"),
+        ],
+    )
+
+    result = agent.assess("Virus X")
+
+    assert result.label is PathogenicityLabel.UNKNOWN
+    assert result.confidence == 0.0
+    assert result.citations == ["src:x"]
 
 
 def test_agent_returns_unknown_without_source_citations():

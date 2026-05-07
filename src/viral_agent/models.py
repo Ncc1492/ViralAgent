@@ -34,7 +34,14 @@ class GraphPath:
 
     @property
     def citations(self) -> list[str]:
-        return [node.id for node in self.nodes if node.type == "source"]
+        source_ids = {node.id for node in self.nodes if node.type == "source"}
+        seen: set[str] = set()
+        citations: list[str] = []
+        for edge in self.edges:
+            if edge.type == "supported_by" and edge.target in source_ids and edge.target not in seen:
+                seen.add(edge.target)
+                citations.append(edge.target)
+        return citations
 
 
 @dataclass(frozen=True)
@@ -50,10 +57,15 @@ class PathogenicityAssessment:
         seen: set[str] = set()
         citations: list[str] = []
         for path in self.graph_paths:
-            for citation in path.citations:
-                if citation not in seen:
-                    seen.add(citation)
-                    citations.append(citation)
+            node_types = {node.id: node.type for node in path.nodes}
+            for edge in path.edges:
+                if edge.type != "supported_by":
+                    continue
+                if node_types.get(edge.source) not in {"pathogenicity", "disease"} or node_types.get(edge.target) != "source":
+                    continue
+                if edge.target not in seen:
+                    seen.add(edge.target)
+                    citations.append(edge.target)
         return citations
 
     @classmethod
